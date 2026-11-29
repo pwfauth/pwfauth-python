@@ -28,9 +28,9 @@ machine counts as one device no matter which SDK an app uses.
 
 from .client import PwfClient
 from .envelope import CryptoEnvelope
-from .errors import (PwfCryptoError, PwfError, PwfErrorCodes, PwfHttpError,
+from .errors import (PwfCryptoError, PwfError, PwfErrorCodes, PwfHardwareIdError, PwfHttpError,
                      PwfRefusedError, PwfSecurityError, ends_session)
-from .hardware_id import get_hardware_id, reset_hardware_id_cache
+from .hardware_id import get_hardware_id, get_previous_hardware_id, reset_hardware_id_cache
 from .response import Addon, License, PwfResponse
 
 from .client import __version__
@@ -46,9 +46,11 @@ __all__ = [
     "PwfCryptoError",
     "PwfSecurityError",
     "PwfRefusedError",
+    "PwfHardwareIdError",
     "PwfErrorCodes",
     "ends_session",
     "get_hardware_id",
+    "get_previous_hardware_id",
     "reset_hardware_id_cache",
     "__version__",
 ]

@@ -3,15 +3,15 @@
 
 # pwfauth
 
-## 1.6.0 sürümünü kurun
+## 1.8.0 sürümünü kurun
 
-1.6.0, **eklentileri** (add-ons) getiriyor: oturum açmış müşterinin aynı oturumda bir eklenti anahtarıyla açtığı ek içerik (`redeem_addon`, `addons`, `has_addon`, `on_addons_changed`). Ayrıca **korumalı dosyalar** geliyor (`get_resource`). 1.5.0 kullanıcı değişkenlerini getirmişti. Ayrıntılar için [CHANGELOG.md](CHANGELOG.md) dosyasına bakın
+1.8.0, her Windows bilgisayarda 32 bit ve 64 bit Python için aynı makine kimliğini okur: doğrudan kayıt defterinden MachineGuid. MachineGuid'i olmayan bir bilgisayar, bilgisayar adını göndermek yerine oturum açarken `PwfHardwareIdError` hatası verir. Eski bir sürümün gönderdiği kimliğe hâlâ bağlı olan bir anahtar, hesap veya deneme ilk oturum açışta yeni kimliğe taşınır. 1.7.0 Support ID'yi, 1.6.0 eklentileri ve korumalı dosyaları getirmişti. Ayrıntılar için [CHANGELOG.md](CHANGELOG.md) dosyasına bakın
 
 
 PWF Auth, yanıtlarını yeni bir anahtarla imzalıyor. pwfauth 1.3.0 ve sonraki sürümler bu anahtarı sabitler (pinning); **1.2.0 mevcut sunucuyla iletişim kuramaz**, bu yüzden güncelleyin:
 
 ```sh
-python -m pip install --upgrade pwfauth==1.6.0
+python -m pip install --upgrade pwfauth==1.8.0
 ```
 
 1.4.0, pwfauth.com adını engelleyen ağlarda da (BAE'deki Etisalat gibi) çalışır: hiç yanıt alamadığında aynı isteği `https://pwfauth.net` üzerinden aynı sunucuya gönderir. 1.3.1 ise herhangi bir yanıt gelmeden bağlantı koptuğunda (Windows hatası 10054) isteği bir kez daha gönderir. Ayrıntılar için [CHANGELOG.md](CHANGELOG.md) dosyasına bakın
@@ -165,6 +165,10 @@ print(get_hardware_id())
 
 Kimlik, [.NET](https://www.nuget.org/packages/PWFAuth) ve [Node](https://www.npmjs.com/package/pwfauth) istemcilerindekiyle aynı şekilde üretilir. Bu nedenle **aynı makine hangi SDK ile olursa olsun tek cihaz sayılır** ve dil değiştirmek, lisansın cihaz sınırından ikinci bir cihaz hakkı harcamaz
 
+Windows'ta kimlik, Windows'un şifreleme için sakladığı MachineGuid'dir ve kayıt defterinin 64 bit görünümünden okunur; böylece 32 bit ve 64 bit Python aynı kimliği gönderir. Linux `/etc/machine-id` değerini, macOS ise platform UUID'sini gönderir; makine kimliği olmayan bir Linux sistemi (bazı konteynerlerde olduğu gibi) ana bilgisayar adını gönderir. Windows MachineGuid vermediğinde `login()`, `account_login()` ve `create_trial()`, başka bilgisayarların da paylaşabileceği uydurma bir kimlik göndermek yerine `PwfHardwareIdError` hatası verir. Kendi kimliğini kullanan bir program bunu `PwfClient(..., hardware_id=...)` ile verir
+
+1.7.0'a kadar, 64 bit Windows üzerindeki 32 bit Python MachineGuid'i göremiyor ve bilgisayar adını gönderiyordu. 1.8.0'dan itibaren istemci oturum açarken bu eski kimliği `hwid_prev` olarak birlikte gönderir; sunucu da hâlâ ona bağlı olan anahtarı, hesabı veya kullanılmış denemeyi bir kez yeni kimliğe taşır. Güncellemeyi yayımladığınızda müşterileriniz cihaz haklarını korur, eski kimlikle alınmış bir deneme de sayılmaya devam eder
+
 ## Diğer her şey
 
 | Metot | Ne yapar |
@@ -201,7 +205,7 @@ Kimlik, [.NET](https://www.nuget.org/packages/PWFAuth) ve [Node](https://www.npm
 ## Hatalar
 
 ```python
-from pwfauth import PwfErrorCodes, PwfHttpError, PwfSecurityError, ends_session
+from pwfauth import PwfErrorCodes, PwfHardwareIdError, PwfHttpError, PwfSecurityError, ends_session
 
 try:
     login = client.login(key)
@@ -209,6 +213,8 @@ except PwfSecurityError:
     ...   # an unencrypted "success": not the license server — never unlock on it
 except PwfHttpError as e:
     ...   # no usable reply; e.status is 401 for a wrong app secret, 0 for no connection
+except PwfHardwareIdError:
+    ...   # Windows gave no machine id, so the key cannot be bound to this PC
 ```
 
 `ends_session(code)`, bir kodun lisansın bu makinede sona erdiği anlamına gelip gelmediğini söyler. Tanımadığı bir kod için bilerek `False` döndürür. Bilinmeyen bir kodun yeni bir geçici durum olma ihtimali, yeni bir yasaklama yolu olma ihtimalinden çok daha yüksektir; ödeme yapan bir kullanıcıyı tahmine dayanarak dışarıda bırakmak ise daha kötü bir hatadır

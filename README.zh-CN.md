@@ -3,15 +3,15 @@
 
 # pwfauth
 
-## 安装 1.6.0
+## 安装 1.8.0
 
-1.6.0 新增**附加内容（Add-ons）**：已登录的客户可以在同一个会话中用附加内容密钥解锁额外内容（`redeem_addon`、`addons`、`has_addon`、`on_addons_changed`），以及**受保护的文件**（`get_resource`）。1.5.0 新增了用户变量。详见 [CHANGELOG.md](CHANGELOG.md)
+1.8.0 在每台 Windows 电脑上读取相同的机器 ID，32 位和 64 位 Python 都一样：直接从注册表读取 MachineGuid。没有 MachineGuid 的电脑在登录时会抛出 `PwfHardwareIdError`，而不是发送计算机名；仍绑定在旧版本所发送 ID 上的密钥、账户或试用，会在第一次登录时迁移到新 ID。1.7.0 新增了 Support ID，1.6.0 新增了附加内容和受保护的文件。详见 [CHANGELOG.md](CHANGELOG.md)
 
 
 PWF Auth 现在使用新的密钥为回复签名。pwfauth 1.3.0 及更新版本内置并固定（pin）了对应的公钥；**1.2.0 已无法与当前服务器通信**，请升级：
 
 ```sh
-python -m pip install --upgrade pwfauth==1.6.0
+python -m pip install --upgrade pwfauth==1.8.0
 ```
 
 1.4.0 可以在屏蔽 pwfauth.com 域名的网络（例如阿联酋的 Etisalat）中正常工作：完全收不到回复时，同一请求会通过 `https://pwfauth.net` 发往同一台服务器。1.3.1 在收到任何回复之前连接就断开时（Windows 错误 10054）会再发送一次请求。详见 [CHANGELOG.md](CHANGELOG.md)
@@ -165,6 +165,10 @@ print(get_hardware_id())
 
 该 ID 的生成方式与 [.NET](https://www.nuget.org/packages/PWFAuth) 和 [Node](https://www.npmjs.com/package/pwfauth) 客户端完全一致。因此**同一台机器在任何 SDK 下都只算一台设备**，更换编程语言也不会额外占用许可证设备上限中的第二个名额
 
+在 Windows 上，该 ID 是 Windows 为其加密功能保存的 MachineGuid，从注册表的 64 位视图读取，因此 32 位和 64 位 Python 发送的 ID 相同。Linux 发送 `/etc/machine-id`，macOS 发送其平台 UUID；没有机器 ID 的 Linux 系统（例如某些容器）会发送其主机名。当 Windows 无法提供 MachineGuid 时，`login()`、`account_login()` 和 `create_trial()` 会抛出 `PwfHardwareIdError`，而不是发送一个可能与其他电脑相同的伪造 ID。使用自有 ID 的程序可以传入 `PwfClient(..., hardware_id=...)`
+
+在 1.7.0 及更早版本中，64 位 Windows 上的 32 位 Python 无法读取 MachineGuid，因而发送的是计算机名。从 1.8.0 起，客户端登录时会把这个旧 ID 作为 `hwid_prev` 一并发送，服务器会把仍绑定在旧 ID 上的密钥、账户或已使用的试用迁移到新 ID，且只迁移一次。发布更新后，客户仍保留原来的设备名额，在旧 ID 下用过的试用也依然计数
+
 ## 其他方法
 
 | 方法 | 作用 |
@@ -201,7 +205,7 @@ print(get_hardware_id())
 ## 错误处理
 
 ```python
-from pwfauth import PwfErrorCodes, PwfHttpError, PwfSecurityError, ends_session
+from pwfauth import PwfErrorCodes, PwfHardwareIdError, PwfHttpError, PwfSecurityError, ends_session
 
 try:
     login = client.login(key)
@@ -209,6 +213,8 @@ except PwfSecurityError:
     ...   # an unencrypted "success": not the license server — never unlock on it
 except PwfHttpError as e:
     ...   # no usable reply; e.status is 401 for a wrong app secret, 0 for no connection
+except PwfHardwareIdError:
+    ...   # Windows gave no machine id, so the key cannot be bound to this PC
 ```
 
 `ends_session(code)` 用于判断某个错误码是否意味着许可证在本机已经失效。对于无法识别的错误码，它会刻意返回 `False`。未知错误码更可能是一种新的临时状态，而不是一种新的封禁方式；仅凭猜测就把付费用户拒之门外，才是更糟糕的失败

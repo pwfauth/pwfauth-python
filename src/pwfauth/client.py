@@ -28,12 +28,12 @@ from urllib.parse import urlparse
 from .envelope import CryptoEnvelope
 from .errors import (PwfCryptoError, PwfError, PwfErrorCodes, PwfHttpError,
                      PwfRefusedError, PwfSecurityError, ends_session)
-from .hardware_id import get_hardware_id
+from .hardware_id import get_hardware_id, get_previous_hardware_id
 from .response import Addon, PwfResponse, addons_from
 
 __all__ = ["PwfClient", "__version__"]
 
-__version__ = "1.7.0"
+__version__ = "1.8.0"
 
 _DEFAULT_BASE_URL = "https://pwfauth.com"
 # 1.4.0: the same license server under a second name, used only when pwfauth.com gives no
@@ -99,6 +99,8 @@ class PwfClient:
             HTTP 429. At least 1.
         :param auto_correct_clock: When the server refuses a request because this
             computer's clock is wrong, shift by the server's time and retry once.
+        :param hardware_id: An id of your own for this machine. ``None`` (the default)
+            uses :func:`get_hardware_id`, read when a call first sends it
         """
         if not app_secret or not isinstance(app_secret, str):
             raise TypeError("app_secret is required.")
@@ -118,7 +120,11 @@ class PwfClient:
         self.max_rate_limited_beats = max_rate_limited_beats
         self.timeout = timeout
         self.auto_correct_clock = auto_correct_clock
-        self.hardware_id = hardware_id or get_hardware_id()
+        # Read on first use: a PC without a machine id raises PwfHardwareIdError from the
+        # first call that sends it, where the program already handles PwfError, and never
+        # from here
+        self._hardware_id: str | None = hardware_id or None
+        self._own_hardware_id = bool(hardware_id)
 
         self.on_session_ended: Callable[[str | None, str | None], None] | None = None
         # Called with the new tuple of add-ons when a heartbeat brings a different list (the developer gave or took
@@ -138,6 +144,33 @@ class PwfClient:
         self._thread: threading.Thread | None = None
 
     # ── state ────────────────────────────────────────────────────────────────
+
+    @property
+    def hardware_id(self) -> str:
+        """This machine's id, which a sign-in binds the key or account to: the
+        ``hardware_id`` you gave, else :func:`get_hardware_id`
+
+        :raises PwfHardwareIdError: no id could be read from this machine
+        """
+        if self._hardware_id is None:
+            self._hardware_id = get_hardware_id()
+        return self._hardware_id
+
+    @hardware_id.setter
+    def hardware_id(self, value: str | None) -> None:
+        self._hardware_id = value or None
+        self._own_hardware_id = bool(value)
+
+    def _machine(self) -> dict:
+        """``hwid``, plus ``hwid_prev`` when 1.7.0 and older sent another id from this PC
+        (see :func:`get_previous_hardware_id`): the server then moves a key, an account or
+        a trial bound to the old id to this one, once"""
+        body = {"hwid": self.hardware_id}
+        if not self._own_hardware_id:
+            previous = get_previous_hardware_id()
+            if previous and previous != body["hwid"]:
+                body["hwid_prev"] = previous
+        return body
 
     @property
     def is_signed_in(self) -> bool:
@@ -184,12 +217,13 @@ class PwfClient:
         :raises PwfSecurityError: an unencrypted "success" -- not the license server.
         :raises PwfHttpError: no usable reply. :raises PwfCryptoError: a reply that
             failed verification (usually the wrong app secret).
+        :raises PwfHardwareIdError: this machine has no id to bind the key to
         """
         if not license_key or not isinstance(license_key, str):
             raise TypeError("license_key is required.")
         res = self.post_envelope("/api/auth/login.php", {
             "license_key": license_key,
-            "hwid": self.hardware_id,
+            **self._machine(),
         })
         if res.success:
             self._open_session(res.data.get("session_id"), license_key, res)
@@ -556,7 +590,7 @@ class PwfClient:
 
     def create_trial(self) -> PwfResponse:
         """A free trial key for this machine (when the app allows trials)."""
-        return self.post_plain("/api/auth/trial.php", {"hwid": self.hardware_id})
+        return self.post_plain("/api/auth/trial.php", self._machine())
 
     def reset_hardware_id(self, license_key: str, reason: str | None = None) -> PwfResponse:
         """Move a license to a new PC, instantly and without waiting for the developer.
@@ -625,7 +659,7 @@ class PwfClient:
         res = self.post_plain("/api/auth/account-login.php", {
             "username": username,
             "password": password,
-            "hwid": self.hardware_id,
+            **self._machine(),
         })
         if res.success:
             key = res.data.get("license_key")

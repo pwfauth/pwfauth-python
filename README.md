@@ -3,18 +3,20 @@
 
 # pwfauth
 
-## Install 1.6.0
+## Install 1.8.0
 
-1.6.0 adds **add-ons**: extra content the signed-in customer unlocks with an add-on key, on the same
-session (`redeem_addon`, `addons`, `has_addon`, `on_addons_changed`), and **protected files**
-(`get_resource`). 1.5.0 added user variables. See [CHANGELOG.md](CHANGELOG.md)
+1.8.0 reads the same machine id on every Windows PC, from 32-bit and 64-bit Python alike: the
+MachineGuid, straight from the registry. A PC without one raises `PwfHardwareIdError` at sign-in
+instead of sending the host name, and a key, an account or a trial still bound to the id an older
+version sent moves to the new one at the first sign-in. 1.7.0 added the Support ID, 1.6.0 add-ons
+and protected files. See [CHANGELOG.md](CHANGELOG.md)
 
 
 PWF Auth signs its replies with a new key. pwfauth 1.3.0 and newer pin it; **1.2.0 cannot talk to
 the current server**, so update:
 
 ```sh
-python -m pip install --upgrade pwfauth==1.6.0
+python -m pip install --upgrade pwfauth==1.8.0
 ```
 
 1.4.0 works on networks that block the name pwfauth.com (Etisalat in the UAE): when it gets
@@ -202,6 +204,20 @@ and [Node](https://www.npmjs.com/package/pwfauth) clients. So **the same machine
 counts as one device under any SDK**, and switching languages does not use up a
 second seat against the licence's device limit
 
+On Windows the ID is the MachineGuid that Windows keeps for its cryptography, read from
+the 64-bit view of the registry, so 32-bit and 64-bit Python send the same one. Linux
+sends `/etc/machine-id` and macOS its platform UUID; a Linux system without a machine
+id, as in some containers, sends its host name. When Windows gives no MachineGuid,
+`login()`, `account_login()` and `create_trial()` raise `PwfHardwareIdError` rather than
+send a made-up id that other PCs could share. A program with an id of its own passes
+`PwfClient(..., hardware_id=...)`
+
+Up to 1.7.0 a 32-bit Python on 64-bit Windows could not see the MachineGuid and sent the
+host name. Since 1.8.0 that old id goes along as `hwid_prev` when the client signs in,
+and the server moves a key, an account or a used trial still bound to it to the new id,
+once. Your customers keep their device seat when you ship the update, and a trial taken
+under the old id still counts
+
 ## Everything else
 
 | Method | What it does |
@@ -238,7 +254,7 @@ second seat against the licence's device limit
 ## Errors
 
 ```python
-from pwfauth import PwfErrorCodes, PwfHttpError, PwfSecurityError, ends_session
+from pwfauth import PwfErrorCodes, PwfHardwareIdError, PwfHttpError, PwfSecurityError, ends_session
 
 try:
     login = client.login(key)
@@ -246,6 +262,8 @@ except PwfSecurityError:
     ...   # an unencrypted "success": not the license server — never unlock on it
 except PwfHttpError as e:
     ...   # no usable reply; e.status is 401 for a wrong app secret, 0 for no connection
+except PwfHardwareIdError:
+    ...   # Windows gave no machine id, so the key cannot be bound to this PC
 ```
 
 `ends_session(code)` says whether a code means the licence is finished on this

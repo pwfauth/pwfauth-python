@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.8.0
+
+- **One machine id on every Windows PC.** The id is the MachineGuid read from the registry itself (`winreg`, its
+  64-bit view), so a 32-bit Python on 64-bit Windows now sends the same id as a 64-bit one and as the .NET and Node
+  clients. Before, the client ran `reg` from the PATH: in a 32-bit process that reads the 32-bit view, where
+  MachineGuid is missing, so it sent the host name, and a `reg.exe` planted in the program's folder or on the PATH
+  could answer in its place
+- **No stand-in.** When Windows gives no MachineGuid, `login()`, `account_login()` and `create_trial()` raise
+  `PwfHardwareIdError` (a `PwfError`) instead of sending the host name, or `"unknown-host"` when even that failed,
+  which other PCs share. The constructor no longer reads the id: `hardware_id` is read on first use. Linux sends
+  `/etc/machine-id`, macOS its platform UUID (`/usr/sbin/ioreg` by its full path), and a Linux system without a
+  machine id (some containers) its host name
+- **Customers keep their seat.** When this PC sent another id under 1.7.0 or older, `login()`, `account_login()` and
+  `create_trial()` send it along as `hwid_prev`, and the server moves a key, an account or a used trial still bound
+  to it to the new id, once. `get_previous_hardware_id()` returns that old id (None when there is none). Nothing is
+  sent when you pass `hardware_id=` yourself
+- Same signing key, same API otherwise: `pip install -U pwfauth`
+
 ## 1.7.0
 
 - **Support ID.** `support_id` is the 8-digit number of the signed-in key or customer account (for example

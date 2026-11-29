@@ -3,15 +3,15 @@
 
 # مكتبة pwfauth
 
-## تثبيت الإصدار 1.6.0
+## تثبيت الإصدار 1.8.0
 
-يضيف الإصدار 1.6.0 **الإضافات (Add-ons)**: محتوى إضافي يفتحه العميل المسجّل دخوله بمفتاح إضافة، ضمن الجلسة نفسها (`redeem_addon`، `addons`، `has_addon`، `on_addons_changed`)، و**الملفات المحمية** (`get_resource`). وأضاف الإصدار 1.5.0 متغيرات المستخدم. التفاصيل في [CHANGELOG.md](CHANGELOG.md)
+يقرأ الإصدار 1.8.0 معرّف الجهاز نفسه على كل حاسوب يعمل بنظام Windows، سواء كانت نسخة Python بـ 32 بت أو 64 بت: قيمة MachineGuid مباشرة من سجل النظام. وإذا لم يجد الحاسوب هذه القيمة يرمي الخطأ `PwfHardwareIdError` عند تسجيل الدخول بدلاً من إرسال اسم الجهاز، وينتقل المفتاح أو الحساب أو التجربة المرتبطة بالمعرّف الذي أرسله إصدار أقدم إلى المعرّف الجديد عند أول تسجيل دخول. وأضاف الإصدار 1.7.0 رقم الدعم (Support ID)، والإصدار 1.6.0 الإضافات والملفات المحمية. التفاصيل في [CHANGELOG.md](CHANGELOG.md)
 
 
 يوقّع PWF Auth ردوده بمفتاح جديد. تثبّت مكتبة pwfauth هذا المفتاح بداخلها (pinning) بدءاً من الإصدار 1.3.0، أما **الإصدار 1.2.0 فلا يستطيع التواصل مع الخادم الحالي**، لذا حدّث المكتبة:
 
 ```sh
-python -m pip install --upgrade pwfauth==1.6.0
+python -m pip install --upgrade pwfauth==1.8.0
 ```
 
 يعمل الإصدار 1.4.0 على الشبكات التي تحجب اسم النطاق pwfauth.com (مثل شبكة اتصالات في الإمارات): عندما لا يصله أي رد إطلاقاً، يرسل الطلب نفسه إلى الخادم نفسه عبر `https://pwfauth.net`. ويعيد الإصدار 1.3.1 إرسال الطلب مرة واحدة إذا انقطع الاتصال قبل وصول أي رد (خطأ Windows رقم 10054). التفاصيل في [CHANGELOG.md](CHANGELOG.md)
@@ -165,6 +165,10 @@ print(get_hardware_id())
 
 يُحسب المعرّف بالطريقة نفسها المتبعة في عميلَي [.NET](https://www.nuget.org/packages/PWFAuth) و[Node](https://www.npmjs.com/package/pwfauth). لذلك **يُحتسب الجهاز نفسه جهازاً واحداً مع أي SDK**، والانتقال إلى لغة برمجة أخرى لا يستهلك جهازاً ثانياً من حد الأجهزة في الترخيص
 
+على Windows يكون المعرّف هو قيمة MachineGuid التي يحتفظ بها Windows لخدمات التشفير، وتُقرأ من عرض 64 بت في سجل النظام، فترسل نسخة Python بـ 32 بت المعرّف نفسه الذي ترسله نسخة 64 بت. ويرسل Linux قيمة `/etc/machine-id`، ويرسل macOS معرّف المنصة (UUID)، أما نظام Linux الذي لا يملك معرّف جهاز، كما في بعض الحاويات (containers)، فيرسل اسم الجهاز. وعندما لا يعطي Windows قيمة MachineGuid، ترمي الدوال `login()` و`account_login()` و`create_trial()` الخطأ `PwfHardwareIdError` بدلاً من إرسال معرّف مختلَق قد تشترك فيه أجهزة أخرى. والبرنامج الذي يملك معرّفاً خاصاً به يمرّره عبر `PwfClient(..., hardware_id=...)`
+
+حتى الإصدار 1.7.0 لم تكن نسخة Python بـ 32 بت على Windows بـ 64 بت ترى قيمة MachineGuid، فكانت ترسل اسم الجهاز. وبدءاً من الإصدار 1.8.0 يُرسَل هذا المعرّف القديم مع تسجيل الدخول باسم `hwid_prev`، فينقل الخادم المفتاح أو الحساب أو التجربة المستخدمة المرتبطة به إلى المعرّف الجديد مرة واحدة. وبذلك لا يخسر عملاؤك أي جهاز من حد الأجهزة عند نشر التحديث، وتبقى التجربة التي أُخذت بالمعرّف القديم محسوبة
+
 ## كل ما تبقى
 
 | الدالة | ما تفعله |
@@ -201,7 +205,7 @@ print(get_hardware_id())
 ## الأخطاء
 
 ```python
-from pwfauth import PwfErrorCodes, PwfHttpError, PwfSecurityError, ends_session
+from pwfauth import PwfErrorCodes, PwfHardwareIdError, PwfHttpError, PwfSecurityError, ends_session
 
 try:
     login = client.login(key)
@@ -209,6 +213,8 @@ except PwfSecurityError:
     ...   # an unencrypted "success": not the license server — never unlock on it
 except PwfHttpError as e:
     ...   # no usable reply; e.status is 401 for a wrong app secret, 0 for no connection
+except PwfHardwareIdError:
+    ...   # Windows gave no machine id, so the key cannot be bound to this PC
 ```
 
 تخبرك الدالة `ends_session(code)` ما إذا كان الرمز يعني أن الترخيص انتهى على هذا الجهاز، وهي تعيد `False` عمداً لأي رمز لا تعرفه. فالرمز المجهول أرجح بكثير أن يكون حالة مؤقتة جديدة من أن يكون طريقة جديدة للحظر، وإغلاق التطبيق في وجه مستخدم يدفع بناءً على تخمين هو الخطأ الأسوأ

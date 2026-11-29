@@ -53,6 +53,16 @@ class PwfSecurityError(PwfError):
     """
 
 
+class PwfHardwareIdError(PwfError):
+    """This machine has no id to bind a license to: Windows gave no MachineGuid, or a
+    Linux or macOS system has neither a machine id nor a host name
+
+    Raised by the first call that sends the id (``login``, ``account_login``,
+    ``create_trial`` ...) rather than sending a stand-in that other PCs could share. A
+    program with an id of its own passes it as ``PwfClient(..., hardware_id=...)``
+    """
+
+
 class PwfErrorCodes:
     """Error codes the API returns in ``error_code``, plus the two this client raises.
 
