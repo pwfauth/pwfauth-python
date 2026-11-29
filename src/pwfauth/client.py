@@ -10,6 +10,8 @@ app that installs this.
 from __future__ import annotations
 
 from .server_auth import validate_origin, validate_path, verify_reply
+import base64
+import hashlib
 import http.client
 import secrets
 import socket
@@ -27,11 +29,11 @@ from .envelope import CryptoEnvelope
 from .errors import (PwfCryptoError, PwfError, PwfErrorCodes, PwfHttpError,
                      PwfRefusedError, PwfSecurityError, ends_session)
 from .hardware_id import get_hardware_id
-from .response import PwfResponse
+from .response import Addon, PwfResponse, addons_from
 
 __all__ = ["PwfClient", "__version__"]
 
-__version__ = "1.5.0"
+__version__ = "1.7.0"
 
 _DEFAULT_BASE_URL = "https://pwfauth.com"
 # 1.4.0: the same license server under a second name, used only when pwfauth.com gives no
@@ -119,12 +121,17 @@ class PwfClient:
         self.hardware_id = hardware_id or get_hardware_id()
 
         self.on_session_ended: Callable[[str | None, str | None], None] | None = None
+        # Called with the new tuple of add-ons when a heartbeat brings a different list (the developer gave or took
+        # one in the panel, or one ran out). Runs on the heartbeat's thread, like on_session_ended.
+        self.on_addons_changed: Callable[[tuple], None] | None = None
+        self._addons: tuple = ()
 
         self._crypto = CryptoEnvelope(self.app_secret, max_clock_drift_seconds)
         self._origin = self.base_url      # the name that answers: base_url, or the backup
         self._answered = False            # some reply has arrived in this client
         self._session_id: str | None = None
         self._license_key: str | None = None
+        self._support_id: str | None = None
         self._server_interval = _DEFAULT_HEARTBEAT_SECONDS
         self._lock = threading.Lock()
         self._stop: threading.Event | None = None
@@ -144,6 +151,16 @@ class PwfClient:
     def license_key(self) -> str | None:
         """The license key of the current session, or None when signed out."""
         return self._license_key
+
+    @property
+    def support_id(self) -> str | None:
+        """The Support ID of the signed-in key or account, such as ``"48271935"``, or None when signed out.
+
+        Show it in your program: customers give your support this number instead of their key, and you find the key
+        or account by typing it in the panel's search. It can't sign in or redeem anything.
+        Docs: https://pwfauth.com/docs?p=licences#support-id
+        """
+        return self._support_id
 
     @property
     def heartbeat_interval(self) -> float:
@@ -212,6 +229,8 @@ class PwfClient:
         session, key = self._session_id, self._license_key
         self._session_id = None
         self._license_key = None
+        self._support_id = None
+        self._addons = ()
         try:
             return self.post_envelope("/api/auth/logout.php", {
                 "session_id": session,
@@ -329,6 +348,8 @@ class PwfClient:
             # alternating them cannot keep the loop alive either.
             unanswered = plain_refusals = clock_refusals = rate_limited = 0
             if beat.success:
+                if isinstance(beat.data.get("addons"), list):
+                    self._take_addons(addons_from(beat.data.get("addons")))
                 continue
             if ends_session(beat.error_code):
                 self._end_session(beat.error_code, beat.message or "Your session has ended.", stop)
@@ -353,6 +374,8 @@ class PwfClient:
                 self._thread = None
         self._session_id = None
         self._license_key = None
+        self._support_id = None
+        self._addons = ()
         callback = self.on_session_ended
         if callback:
             callback(error_code, message)
@@ -361,6 +384,9 @@ class PwfClient:
                       res: PwfResponse) -> None:
         self._session_id = session_id
         self._license_key = license_key
+        lic = res.license
+        self._support_id = lic.support_id if lic else None
+        self._addons = addons_from(res.data.get("addons"))
         interval = res.data.get("heartbeat_interval")
         if isinstance(interval, (int, float)) and not isinstance(interval, bool) and interval > 0:
             self._server_interval = max(5, interval)
@@ -382,6 +408,79 @@ class PwfClient:
     def get_slides(self) -> PwfResponse:
         """The application's active announcement slides."""
         return self.post_envelope("/api/app/slides.php", {"action": "get_slides"})
+
+    # ------------------------------------------------------------------ add-ons
+
+    @property
+    def addons(self) -> tuple:
+        """The add-ons the signed-in customer has (App settings -> Add-ons in the panel): a tuple of :class:`Addon`,
+        from the sign-in reply, every heartbeat and :meth:`redeem_addon`. Empty when signed out."""
+        return self._addons
+
+    def has_addon(self, code: str) -> bool:
+        """True when the signed-in customer has the add-on with this code now, e.g. ``has_addon("night_city")``."""
+        return any(a.code == code for a in self._addons)
+
+    def redeem_addon(self, addon_key: str) -> Addon:
+        """Add an add-on key on the session the customer is signed in with (a licence key or an account): the add-on
+        is theirs at once, with the key's length or for good, and :attr:`addons` is updated. No second sign-in; an
+        add-on key never signs in by itself. A second key of the same add-on adds its days on top.
+
+        Returns the :class:`Addon` the key unlocked. Raises :class:`PwfRefusedError` when the server refuses
+        (``ADDON_KEY_NOT_FOUND``, ``ADDON_KEY_USED``, ``ADDON_UNAVAILABLE``, ``SESSION_EXPIRED``); its message is safe
+        to show the customer. Docs: https://pwfauth.com/docs?p=applications#addons"""
+        if not self._session_id:
+            raise PwfError("Not signed in — call login() or account_login() first.")
+        if not isinstance(addon_key, str) or not addon_key.strip():
+            raise ValueError("An add-on key is required.")
+        r = self.post_envelope("/api/auth/redeem-addon.php", {"session_id": self._session_id, "addon_key": addon_key.strip()})
+        if not r.success:
+            raise PwfRefusedError(r)
+        if isinstance(r.data.get("addons"), list):
+            self._addons = addons_from(r.data.get("addons"))
+        added = Addon.from_json(r.data.get("addon"))
+        if added is None:
+            raise PwfSecurityError("The reply did not name the add-on.")
+        return added
+
+    def get_addons(self) -> tuple:
+        """Ask the server for the add-ons the signed-in customer has and update :attr:`addons`. Sign-in and every
+        heartbeat bring the same list, so this is rarely needed."""
+        if not self._session_id:
+            raise PwfError("Not signed in — call login() or account_login() first.")
+        r = self.post_envelope("/api/auth/addons.php", {"session_id": self._session_id})
+        if not r.success:
+            raise PwfRefusedError(r)
+        self._addons = addons_from(r.data.get("addons"))
+        return self._addons
+
+    def _take_addons(self, fresh: tuple) -> None:
+        old, self._addons = self._addons, fresh
+        if [(a.code, a.expires_at) for a in old] != [(a.code, a.expires_at) for a in fresh]:
+            callback = self.on_addons_changed
+            if callback:
+                callback(fresh)
+
+    # ------------------------------------------------------------------ protected files
+
+    def get_resource(self, name: str) -> bytes:
+        """A protected file: a file your program needs, kept on the server and given only to a signed-in program
+        (App settings -> Files in the panel). Each customer's copy carries their own mark; the SHA-256 the server sends
+        is checked. A file locked to an add-on goes only to customers who have it (:meth:`has_addon`); for anyone else
+        it does not exist (``NOT_FOUND``). Raises :class:`PwfRefusedError` when the server refuses
+        (``SESSION_EXPIRED``, ``NOT_FOUND``, ``RATE_LIMITED``) and :class:`PwfSecurityError` when the bytes do not
+        match their SHA-256."""
+        if not self._session_id:
+            raise PwfError("Not signed in — call login() or account_login() first.")
+        if not isinstance(name, str) or not name:
+            raise ValueError("A file name is required.")
+        r = self.post_envelope("/api/auth/resource.php", {"session_id": self._session_id, "name": name})
+        if not r.success:
+            raise PwfRefusedError(r)
+        data = base64.b64decode(r.data.get("data") or "")
+        if hashlib.sha256(data).hexdigest() != str(r.data.get("sha256") or "").lower():
+            raise PwfSecurityError("The protected file does not match its SHA-256.")
+        return data
 
     # ------------------------------------------------------------------ user variables
 

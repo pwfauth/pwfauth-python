@@ -3,15 +3,15 @@
 
 # pwfauth
 
-## 安装 1.5.0
+## 安装 1.6.0
 
-1.5.0 新增**用户变量**：程序为每位客户保存在服务器上的值（`set_variable`、`get_variable`、`get_variables`、`delete_variable`），可在后台中编辑。详见 [CHANGELOG.md](CHANGELOG.md)
+1.6.0 新增**附加内容（Add-ons）**：已登录的客户可以在同一个会话中用附加内容密钥解锁额外内容（`redeem_addon`、`addons`、`has_addon`、`on_addons_changed`），以及**受保护的文件**（`get_resource`）。1.5.0 新增了用户变量。详见 [CHANGELOG.md](CHANGELOG.md)
 
 
 PWF Auth 现在使用新的密钥为回复签名。pwfauth 1.3.0 及更新版本内置并固定（pin）了对应的公钥；**1.2.0 已无法与当前服务器通信**，请升级：
 
 ```sh
-python -m pip install --upgrade pwfauth==1.5.0
+python -m pip install --upgrade pwfauth==1.6.0
 ```
 
 1.4.0 可以在屏蔽 pwfauth.com 域名的网络（例如阿联酋的 Etisalat）中正常工作：完全收不到回复时，同一请求会通过 `https://pwfauth.net` 发往同一台服务器。1.3.1 在收到任何回复之前连接就断开时（Windows 错误 10054）会再发送一次请求。详见 [CHANGELOG.md](CHANGELOG.md)

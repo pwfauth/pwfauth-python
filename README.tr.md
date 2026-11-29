@@ -3,15 +3,15 @@
 
 # pwfauth
 
-## 1.5.0 sürümünü kurun
+## 1.6.0 sürümünü kurun
 
-1.5.0, **kullanıcı değişkenlerini** getiriyor: programınızın her müşteri için sunucuda sakladığı ve panelden düzenlenebilen değerler (`set_variable`, `get_variable`, `get_variables`, `delete_variable`). Ayrıntılar için [CHANGELOG.md](CHANGELOG.md) dosyasına bakın
+1.6.0, **eklentileri** (add-ons) getiriyor: oturum açmış müşterinin aynı oturumda bir eklenti anahtarıyla açtığı ek içerik (`redeem_addon`, `addons`, `has_addon`, `on_addons_changed`). Ayrıca **korumalı dosyalar** geliyor (`get_resource`). 1.5.0 kullanıcı değişkenlerini getirmişti. Ayrıntılar için [CHANGELOG.md](CHANGELOG.md) dosyasına bakın
 
 
 PWF Auth, yanıtlarını yeni bir anahtarla imzalıyor. pwfauth 1.3.0 ve sonraki sürümler bu anahtarı sabitler (pinning); **1.2.0 mevcut sunucuyla iletişim kuramaz**, bu yüzden güncelleyin:
 
 ```sh
-python -m pip install --upgrade pwfauth==1.5.0
+python -m pip install --upgrade pwfauth==1.6.0
 ```
 
 1.4.0, pwfauth.com adını engelleyen ağlarda da (BAE'deki Etisalat gibi) çalışır: hiç yanıt alamadığında aynı isteği `https://pwfauth.net` üzerinden aynı sunucuya gönderir. 1.3.1 ise herhangi bir yanıt gelmeden bağlantı koptuğunda (Windows hatası 10054) isteği bir kez daha gönderir. Ayrıntılar için [CHANGELOG.md](CHANGELOG.md) dosyasına bakın

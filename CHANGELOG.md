@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.7.0
+
+- **Support ID.** `support_id` is the 8-digit number of the signed-in key or customer account (for example
+  `"48271935"`), read from the sign-in reply (`user.support_id`) by `login()` and `account_login()`, and None again after
+  `logout()` or an ended session; `res.license.support_id` has it too. Show it in your program so customers give your
+  support that number instead of their key; type it in the panel's search (Licenses or Users) to find the key or the
+  account. It can't sign in or redeem anything. Docs: https://pwfauth.com/docs?p=licences#support-id
+- Same signing key, same API: `pip install -U pwfauth`. On a server that does not send it, `support_id` stays None.
+
+## 1.6.0
+
+- **Add-ons.** Extra content the signed-in customer unlocks with an add-on key, on the same session (a map pack, a
+  skin set, a Pro mode), made in the panel under App settings -> Add-ons. `redeem_addon(key)` adds a key and returns
+  the `Addon` it unlocked; `addons` is the tuple the customer has (from the sign-in reply, every heartbeat and the
+  add-on calls), `has_addon("night_city")` checks one by its code, and `on_addons_changed` is called when a heartbeat
+  brings a different list (the developer gave or took one in the panel, or one ran out). `get_addons()` asks for the
+  list on its own. Refusals: `PwfErrorCodes.ADDON_KEY_NOT_FOUND`, `ADDON_KEY_USED`, `ADDON_UNAVAILABLE`.
+  Docs: https://pwfauth.com/docs?p=applications#addons
+- **Protected files.** `get_resource(name)` fetches a file your program needs that is kept on the server and given
+  only to a signed-in program (App settings -> Files). Each customer's copy carries their own mark; the SHA-256 the
+  server sends is checked. A file locked to an add-on goes only to customers who have it.
+- Same signing key, same checks, same API: `pip install -U pwfauth`.
+
 ## 1.5.0
 
 - **User variables.** Small values your program keeps on the PWF Auth server for the signed-in

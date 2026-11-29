@@ -3,17 +3,18 @@
 
 # pwfauth
 
-## Install 1.5.0
+## Install 1.6.0
 
-1.5.0 adds **user variables**: values your program keeps on the server for each customer
-(`set_variable`, `get_variable`, `get_variables`, `delete_variable`), editable in the panel. See [CHANGELOG.md](CHANGELOG.md)
+1.6.0 adds **add-ons**: extra content the signed-in customer unlocks with an add-on key, on the same
+session (`redeem_addon`, `addons`, `has_addon`, `on_addons_changed`), and **protected files**
+(`get_resource`). 1.5.0 added user variables. See [CHANGELOG.md](CHANGELOG.md)
 
 
 PWF Auth signs its replies with a new key. pwfauth 1.3.0 and newer pin it; **1.2.0 cannot talk to
 the current server**, so update:
 
 ```sh
-python -m pip install --upgrade pwfauth==1.5.0
+python -m pip install --upgrade pwfauth==1.6.0
 ```
 
 1.4.0 works on networks that block the name pwfauth.com (Etisalat in the UAE): when it gets

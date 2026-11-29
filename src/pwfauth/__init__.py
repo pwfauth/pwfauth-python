@@ -31,7 +31,7 @@ from .envelope import CryptoEnvelope
 from .errors import (PwfCryptoError, PwfError, PwfErrorCodes, PwfHttpError,
                      PwfRefusedError, PwfSecurityError, ends_session)
 from .hardware_id import get_hardware_id, reset_hardware_id_cache
-from .response import License, PwfResponse
+from .response import Addon, License, PwfResponse
 
 from .client import __version__
 
@@ -39,6 +39,7 @@ __all__ = [
     "PwfClient",
     "PwfResponse",
     "License",
+    "Addon",
     "CryptoEnvelope",
     "PwfError",
     "PwfHttpError",

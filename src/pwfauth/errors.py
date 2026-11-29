@@ -97,6 +97,11 @@ class PwfErrorCodes:
     ALREADY_LIFETIME = "ALREADY_LIFETIME"
     USERNAME_EXISTS = "USERNAME_EXISTS"
 
+    # Add-ons (redeem_addon).
+    ADDON_KEY_NOT_FOUND = "ADDON_KEY_NOT_FOUND"   # counts as a wrong key for the address
+    ADDON_KEY_USED = "ADDON_KEY_USED"             # added already, by this customer or another one
+    ADDON_UNAVAILABLE = "ADDON_UNAVAILABLE"       # taken off sale; customers who have it keep it
+
     # The server could not verify the request (wrong secret, or a clock far off).
     CRYPTO_ERROR = "CRYPTO_ERROR"
 

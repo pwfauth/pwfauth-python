@@ -29,6 +29,36 @@ def _to_datetime(value) -> datetime | None:
 
 
 @dataclass(frozen=True)
+class Addon:
+    """An add-on the signed-in customer has: extra content they unlocked with an add-on key, on top of their
+    licence key or account (App settings -> Add-ons in the panel). Check it by ``code``, which never changes."""
+
+    code: str
+    name: str
+    lifetime: bool = True
+    expires_at: datetime | None = None      # UTC; None when it is for good
+    days_remaining: int | None = None       # None when it is for good
+
+    @classmethod
+    def from_json(cls, data) -> "Addon | None":
+        if not isinstance(data, dict) or not isinstance(data.get("code"), str) or not data.get("code"):
+            return None
+        expires = _to_datetime(data.get("expires_at"))
+        lifetime = data.get("lifetime") is True or expires is None
+        days = data.get("days_remaining")
+        return cls(code=data["code"], name=str(data.get("name") or data["code"]), lifetime=lifetime,
+                   expires_at=None if lifetime else expires,
+                   days_remaining=None if lifetime or not isinstance(days, int) or isinstance(days, bool) else days)
+
+
+def addons_from(value) -> tuple:
+    """The ``addons`` list of a reply as Addon objects; () when there is none (an older server, or a refusal)."""
+    if not isinstance(value, list):
+        return ()
+    return tuple(a for a in (Addon.from_json(x) for x in value) if a is not None)
+
+
+@dataclass(frozen=True)
 class License:
     """The licence block from a login reply."""
 
@@ -40,6 +70,8 @@ class License:
     expires_at: datetime | None = None
     days_remaining: int | None = None
     status: str | None = None
+    #: The Support ID of the key or account: the 8-digit number customers give support instead of their key
+    support_id: str | None = None
 
     @property
     def is_lifetime(self) -> bool:
@@ -107,6 +139,7 @@ class PwfResponse:
             expires_at=_to_datetime(u.get("expires_at")),
             days_remaining=days if isinstance(days, int) else None,
             status=u.get("status"),
+            support_id=u.get("support_id") if isinstance(u.get("support_id"), str) and u.get("support_id") else None,
         )
 
     @property
