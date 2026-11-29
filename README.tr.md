@@ -3,22 +3,22 @@
 
 # pwfauth
 
-## 1.8.0 sürümünü kurun
+## 1.9.0 sürümünü kurun
 
-1.8.0, her Windows bilgisayarda 32 bit ve 64 bit Python için aynı makine kimliğini okur: doğrudan kayıt defterinden MachineGuid. MachineGuid'i olmayan bir bilgisayar, bilgisayar adını göndermek yerine oturum açarken `PwfHardwareIdError` hatası verir. Eski bir sürümün gönderdiği kimliğe hâlâ bağlı olan bir anahtar, hesap veya deneme ilk oturum açışta yeni kimliğe taşınır. 1.7.0 Support ID'yi, 1.6.0 eklentileri ve korumalı dosyaları getirmişti. Ayrıntılar için [CHANGELOG.md](CHANGELOG.md) dosyasına bakın
+1.9.0, imzalı yanıtların ikinci sürümünü (PWF-REPLY-V2) doğrular: sunucunun imzası artık her isteğin sorgu dizesini (query string), `Authorization` başlığını ve uygulama gizli anahtarını da kapsar; bunlardan birini yolda değiştiren bir proxy, SDK'nın reddettiği bir yanıt alır. 1.8.0, her Windows bilgisayarda 32 bit ve 64 bit Python için aynı makine kimliğini okur: doğrudan kayıt defterinden MachineGuid. MachineGuid'i olmayan bir bilgisayar, bilgisayar adını göndermek yerine oturum açarken `PwfHardwareIdError` hatası verir. Eski bir sürümün gönderdiği kimliğe hâlâ bağlı olan bir anahtar, hesap veya deneme ilk oturum açışta yeni kimliğe taşınır. 1.7.0 Support ID'yi, 1.6.0 eklentileri ve korumalı dosyaları getirmişti. Ayrıntılar için [CHANGELOG.md](CHANGELOG.md) dosyasına bakın
 
 
 PWF Auth, yanıtlarını yeni bir anahtarla imzalıyor. pwfauth 1.3.0 ve sonraki sürümler bu anahtarı sabitler (pinning); **1.2.0 mevcut sunucuyla iletişim kuramaz**, bu yüzden güncelleyin:
 
 ```sh
-python -m pip install --upgrade pwfauth==1.8.0
+python -m pip install --upgrade pwfauth==1.9.0
 ```
 
 1.4.0, pwfauth.com adını engelleyen ağlarda da (BAE'deki Etisalat gibi) çalışır: hiç yanıt alamadığında aynı isteği `https://pwfauth.net` üzerinden aynı sunucuya gönderir. 1.3.1 ise herhangi bir yanıt gelmeden bağlantı koptuğunda (Windows hatası 10054) isteği bir kez daha gönderir. Ayrıntılar için [CHANGELOG.md](CHANGELOG.md) dosyasına bakın
 
 ## Sunucu kimlik doğrulama güncellemesi
 
-Hatalar ve saat düzeltme yanıtları dahil tüm yanıtlar, sabitlenmiş PWFAuth açık anahtarıyla doğrulanan geçerli bir RSA-SHA256 imzası taşımalıdır. İmzalamada kullanılan özel anahtar sunucuda kalır ve uygulama gizli anahtarını (app secret) bilmek bu imzayı taklit etmeye yetmez. Her seferinde yeni üretilen rastgele bir nonce, her yanıtı kendi isteğine, metoduna, yoluna, HTTP durum koduna ve gövdenin birebir baytlarına bağlar (PWF-REPLY-V1). Sorgu dizeleri (query string) V1'de imzalanan yolun parçası değildir; üretim ortamında bunları aktarım sırasında HTTPS korur
+Hatalar ve saat düzeltme yanıtları dahil tüm yanıtlar, sabitlenmiş PWFAuth açık anahtarıyla doğrulanan geçerli bir RSA-SHA256 imzası taşımalıdır. İmzalamada kullanılan özel anahtar sunucuda kalır ve uygulama gizli anahtarını (app secret) bilmek bu imzayı taklit etmeye yetmez. Her seferinde yeni üretilen rastgele bir nonce, her yanıtı kendi isteğine, metoduna, yoluna, sorgu dizesine (query string), `Authorization` başlığına, uygulama gizli anahtarına, HTTP durum koduna ve gövdenin birebir baytlarına bağlar (PWF-REPLY-V2, 1.9.0 sürümünden beri). Lisans anahtarını değiştiren, isteği başka bir uygulamaya gönderen veya sorgu dizesi ekleyen bir proxy, SDK'nın reddettiği bir yanıt alır
 
 SDK yalnızca `https://pwfauth.com` adresini kabul eder. Varsayılan aktarım katmanı TLS sertifikalarını doğrular ve yönlendirmeleri reddeder. İmza eksik ya da geçersizse, JSON ayrıştırılmadan veya zarfın şifresi çözülmeden önce işlem güvenli biçimde başarısız olur (fail closed); imzasız proxy/CDN hataları güvenlik hatası sayılır. Eski imzasız protokole geri dönüş yoktur. Önce sunucuyu, ardından istemcileri güncelleyin. Uygulamalar bir güvenlik ya da aktarım hatasından sonra hiçbir işlevin kilidini açmamalıdır
 

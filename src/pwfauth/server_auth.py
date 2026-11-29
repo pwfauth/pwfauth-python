@@ -26,11 +26,25 @@ def validate_path(path):
     if not isinstance(path, str) or not path.startswith('/') or path.startswith('//') or any(c in path for c in ('\\', '#', '\r', '\n')):
         raise PwfSecurityError('Invalid API path.')
 
-def verify_reply(nonce, method, path, request, status, body, signature):
-    material = '\n'.join(('PWF-REPLY-V1', nonce, method, urlsplit(path).path,
-        hashlib.sha256(request or b'').hexdigest(), str(status), hashlib.sha256(body).hexdigest()))
+def _sha(data):
+    return hashlib.sha256(data if isinstance(data, bytes) else (data or '').encode('utf-8')).hexdigest()
+
+def reply_material(nonce, method, path, request, status, body, authorization='', app_secret='', version=2):
+    """The text the server signs. PWF-REPLY-V2 (1.9.0) binds the query string of path, the
+    Authorization header and the app secret the request carried, each '' when it has none;
+    version=1 builds PWF-REPLY-V1, the format up to 1.8.0"""
+    parts = urlsplit(path)
+    if version == 1:
+        lines = ('PWF-REPLY-V1', nonce, method, parts.path, _sha(request or b''), str(status), _sha(body))
+    else:
+        lines = ('PWF-REPLY-V2', nonce, method, parts.path, _sha(parts.query), _sha(authorization),
+                 _sha(app_secret), _sha(request or b''), str(status), _sha(body))
+    return '\n'.join(lines).encode()
+
+def verify_reply(nonce, method, path, request, status, body, signature, authorization='', app_secret='', version=2):
+    material = reply_material(nonce, method, path, request, status, body, authorization, app_secret, version)
     try:
         decoded = base64.b64decode(signature or '', validate=True)
-        _KEY.verify(decoded, material.encode(), padding.PKCS1v15(), hashes.SHA256())
+        _KEY.verify(decoded, material, padding.PKCS1v15(), hashes.SHA256())
     except Exception as exc:
         raise PwfSecurityError('Missing or invalid server signature.') from exc

@@ -20,7 +20,7 @@ import time
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from pwfauth import CryptoEnvelope, PwfClient, PwfErrorCodes, PwfHttpError, ends_session
+from pwfauth import CryptoEnvelope, PwfClient, PwfErrorCodes, PwfHttpError, PwfSecurityError, ends_session
 
 _TEST_SIGNER = rsa.generate_private_key(public_exponent=65537, key_size=3072)
 _ORIGIN = server_auth.validate_origin
@@ -34,6 +34,9 @@ OTHER_SECRET = "b7c2" * 16
 
 class _Handler(BaseHTTPRequestHandler):
     routes: dict = {}
+    # how the replies are signed: "honest" (V2 when asked for, as the server does), or one of the lies a
+    # proxy could try: "v1" (a V1 signature for a V2 request), "other_app", "other_key", "added_query"
+    sign_as = "honest"
 
     def log_message(self, *args):        # keep the test output clean
         pass
@@ -46,7 +49,16 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
-        material = "\n".join(("PWF-REPLY-V1", self.headers["X-PWF-Nonce"], self.command, self.path.split("?",1)[0], hashlib.sha256(getattr(self,"request_body",b"")).hexdigest(), str(status), hashlib.sha256(data).hexdigest()))
+        path, _, query = self.path.partition("?")
+        auth, app = self.headers.get("Authorization", ""), self.headers.get("X-App-Secret", "")
+        if self.sign_as == "other_app": app = OTHER_SECRET
+        if self.sign_as == "other_key": auth = "Bearer SOMEONE-ELSE"
+        if self.sign_as == "added_query": query = "x=1"
+        sha = lambda s: hashlib.sha256(s if isinstance(s, bytes) else s.encode()).hexdigest()
+        head = ["PWF-REPLY-V1", self.headers["X-PWF-Nonce"], self.command, path]
+        if self.headers.get("X-PWF-Reply-Version") == "2" and self.sign_as != "v1":
+            head = ["PWF-REPLY-V2", self.headers["X-PWF-Nonce"], self.command, path, sha(query), sha(auth), sha(app)]
+        material = "\n".join(head + [sha(getattr(self, "request_body", b"")), str(status), sha(data)])
         signature = _TEST_SIGNER.sign(material.encode(), padding.PKCS1v15(), hashes.SHA256())
         self.send_header("X-PWF-Signature", base64.b64encode(signature).decode())
         self.end_headers()
@@ -72,6 +84,7 @@ class ServerCase(unittest.TestCase):
         patch("pwfauth.server_auth._KEY", _TEST_SIGNER.public_key()).start()
         patch("pwfauth.client.validate_origin", _test_origin).start()
         _Handler.routes = {}
+        _Handler.sign_as = "honest"
         self.server = HTTPServer(("127.0.0.1", 0), _Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -254,6 +267,58 @@ class TestTransport(ServerCase):
             None, envelope=False,
             raw=CryptoEnvelope(OTHER_SECRET).encrypt(json.dumps({"success": True}))))
         with self.assertRaises(Exception):
+            self.client().get_app_info()
+
+
+class TestReplyV2(ServerCase):
+    """1.9.0: PWF-REPLY-V2, the signature also covers the query string, the Authorization header and the app secret"""
+
+    def _texts(self, h, raw):
+        h._reply({"success": True, "texts": {"hello": "Hi"}})
+
+    def test_every_request_asks_for_v2(self):
+        seen = {}
+
+        def login(h, raw):
+            seen["v"] = h.headers.get("X-PWF-Reply-Version")
+            h._reply({"success": True, "session_id": "s"})
+
+        self.route("/api/auth/login.php", login)
+        self.assertTrue(self.client().login("K").success)
+        self.assertEqual(seen["v"], "2")
+
+    def test_bearer_call_with_an_honest_signature_works(self):
+        self.route("/api/app/text.php", self._texts)
+        self.assertTrue(self.client().get_texts("K-1").success)
+
+    def test_a_v1_signature_for_a_v2_request_is_refused(self):
+        _Handler.sign_as = "v1"
+        self.route("/api/auth/login.php", lambda h, raw: h._reply({"success": True, "session_id": "s"}))
+        c = self.client()
+        with self.assertRaises(PwfSecurityError):
+            c.login("K")
+        self.assertFalse(c.is_signed_in)
+
+    def test_a_reply_signed_for_another_app_is_refused(self):
+        # a proxy that points a plain call at its own app gets a reply signed for that app's secret
+        _Handler.sign_as = "other_app"
+        self.route("/api/auth/account-login.php", lambda h, raw: h._reply(
+            {"success": True, "session_id": "s"}, envelope=False, raw=json.dumps({"success": True, "session_id": "s"})))
+        c = self.client()
+        with self.assertRaises(PwfSecurityError):
+            c.account_login("user", "pass")
+        self.assertFalse(c.is_signed_in)
+
+    def test_a_reply_signed_for_another_bearer_key_is_refused(self):
+        _Handler.sign_as = "other_key"
+        self.route("/api/app/text.php", self._texts)
+        with self.assertRaises(PwfSecurityError):
+            self.client().get_texts("K-1")
+
+    def test_a_reply_signed_with_an_added_query_string_is_refused(self):
+        _Handler.sign_as = "added_query"
+        self.route("/api/app/info.php", lambda h, raw: h._reply({"success": True}))
+        with self.assertRaises(PwfSecurityError):
             self.client().get_app_info()
 
 

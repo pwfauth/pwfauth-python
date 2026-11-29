@@ -3,22 +3,22 @@
 
 # pwfauth
 
-## 安装 1.8.0
+## 安装 1.9.0
 
-1.8.0 在每台 Windows 电脑上读取相同的机器 ID，32 位和 64 位 Python 都一样：直接从注册表读取 MachineGuid。没有 MachineGuid 的电脑在登录时会抛出 `PwfHardwareIdError`，而不是发送计算机名；仍绑定在旧版本所发送 ID 上的密钥、账户或试用，会在第一次登录时迁移到新 ID。1.7.0 新增了 Support ID，1.6.0 新增了附加内容和受保护的文件。详见 [CHANGELOG.md](CHANGELOG.md)
+1.9.0 校验第二版签名回复（PWF-REPLY-V2）：服务器的签名现在还覆盖每个请求的查询字符串、`Authorization` 请求头和应用密钥，代理在途中改动其中任何一项，得到的回复都会被 SDK 拒绝。1.8.0 在每台 Windows 电脑上读取相同的机器 ID，32 位和 64 位 Python 都一样：直接从注册表读取 MachineGuid。没有 MachineGuid 的电脑在登录时会抛出 `PwfHardwareIdError`，而不是发送计算机名；仍绑定在旧版本所发送 ID 上的密钥、账户或试用，会在第一次登录时迁移到新 ID。1.7.0 新增了 Support ID，1.6.0 新增了附加内容和受保护的文件。详见 [CHANGELOG.md](CHANGELOG.md)
 
 
 PWF Auth 现在使用新的密钥为回复签名。pwfauth 1.3.0 及更新版本内置并固定（pin）了对应的公钥；**1.2.0 已无法与当前服务器通信**，请升级：
 
 ```sh
-python -m pip install --upgrade pwfauth==1.8.0
+python -m pip install --upgrade pwfauth==1.9.0
 ```
 
 1.4.0 可以在屏蔽 pwfauth.com 域名的网络（例如阿联酋的 Etisalat）中正常工作：完全收不到回复时，同一请求会通过 `https://pwfauth.net` 发往同一台服务器。1.3.1 在收到任何回复之前连接就断开时（Windows 错误 10054）会再发送一次请求。详见 [CHANGELOG.md](CHANGELOG.md)
 
 ## 服务器认证更新
 
-所有响应，包括错误响应和时钟校正响应，都必须带有有效的 RSA-SHA256 签名，并能通过内置固定的 PWFAuth 公钥验证。签名私钥只保存在服务器上，仅凭应用密钥（app secret）无法伪造该签名。每个响应都通过一个全新的随机 nonce 与对应的请求、方法、路径、HTTP 状态码以及响应体的原始字节绑定（PWF-REPLY-V1）。查询字符串不属于 V1 签名路径的一部分，生产环境中由 HTTPS 保证其传输安全
+所有响应，包括错误响应和时钟校正响应，都必须带有有效的 RSA-SHA256 签名，并能通过内置固定的 PWFAuth 公钥验证。签名私钥只保存在服务器上，仅凭应用密钥（app secret）无法伪造该签名。每个响应都通过一个全新的随机 nonce 与对应的请求、方法、路径、查询字符串、`Authorization` 请求头、应用密钥、HTTP 状态码以及响应体的原始字节绑定（PWF-REPLY-V2，自 1.9.0 起）。如果代理替换了许可证密钥、把请求发给另一个应用或加上了查询字符串，它得到的响应会被 SDK 拒绝
 
 SDK 只接受 `https://pwfauth.com`。默认传输层会校验 TLS 证书并拒绝重定向。签名缺失或无效时，会在解析 JSON 或解密信封之前直接失败（fail closed）；未签名的代理或 CDN 错误一律视为安全错误。不会回退到旧的未签名协议。请先升级服务器，再升级客户端。出现安全错误或传输错误后，应用绝不能解锁任何功能
 

@@ -3,20 +3,23 @@
 
 # pwfauth
 
-## Install 1.8.0
+## Install 1.9.0
 
-1.8.0 reads the same machine id on every Windows PC, from 32-bit and 64-bit Python alike: the
-MachineGuid, straight from the registry. A PC without one raises `PwfHardwareIdError` at sign-in
-instead of sending the host name, and a key, an account or a trial still bound to the id an older
-version sent moves to the new one at the first sign-in. 1.7.0 added the Support ID, 1.6.0 add-ons
-and protected files. See [CHANGELOG.md](CHANGELOG.md)
+1.9.0 checks the second version of signed replies (PWF-REPLY-V2): the server's signature also
+covers the query string, the `Authorization` header and the app secret of each request, so a proxy
+that changes one of them on the way gets a reply the SDK refuses. 1.8.0 reads the same machine id
+on every Windows PC, from 32-bit and 64-bit Python alike: the MachineGuid, straight from the
+registry. A PC without one raises `PwfHardwareIdError` at sign-in instead of sending the host name,
+and a key, an account or a trial still bound to the id an older version sent moves to the new one
+at the first sign-in. 1.7.0 added the Support ID, 1.6.0 add-ons and protected files. See
+[CHANGELOG.md](CHANGELOG.md)
 
 
 PWF Auth signs its replies with a new key. pwfauth 1.3.0 and newer pin it; **1.2.0 cannot talk to
 the current server**, so update:
 
 ```sh
-python -m pip install --upgrade pwfauth==1.8.0
+python -m pip install --upgrade pwfauth==1.9.0
 ```
 
 1.4.0 works on networks that block the name pwfauth.com (Etisalat in the UAE): when it gets
@@ -29,8 +32,9 @@ All responses, including errors and clock-correction responses, must carry a val
 RSA-SHA256 signature from the pinned PWFAuth public key. The private signing key
 stays on the server. Knowing the application secret is not enough to forge this
 signature. A fresh random nonce binds each response to its request, method, path,
-HTTP status and exact body bytes (PWF-REPLY-V1). Query strings are not part of the
-V1 signed path; production HTTPS protects them in transit
+query string, `Authorization` header, app secret, HTTP status and exact body bytes
+(PWF-REPLY-V2, since 1.9.0). A proxy that swaps the license key, sends the request to
+another app or adds a query string gets a response the SDK refuses
 
 The SDK accepts only `https://pwfauth.com`. Its default transport validates TLS
 certificates and refuses redirects. Missing/invalid signatures fail closed before

@@ -1,0 +1,11 @@
+{
+  "nonce": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "method": "GET",
+  "path": "/api/app/text.php?lang=en",
+  "authorization": "Bearer TEST-KEY-0001",
+  "app_secret": "a3f9a3f9a3f9a3f9a3f9a3f9a3f9a3f9a3f9a3f9a3f9a3f9a3f9a3f9a3f9a3f9",
+  "request": "",
+  "status": 200,
+  "body": "{\"p\":\"test\",\"t\":1,\"s\":\"test\"}",
+  "signature": "HlJKcG+hI5aIejSqgfGzeCNroV6hxiUvF3Rytf8+jpxdzKvS8P9Ki0a6rtyXhPud3lp9D4lYxuc8NTHk5VPoji1RjPjIh032U2I5bWSVBC7MWwUdhkAos3TxqUHU7uLFArP/vPHleoomLFEgXXEsBz1/3C8lRo6jWCNf0Ggoo0fdZJ4k/RRSEQs+dQdkkrikdovdEaAOo+TEWWOMfIE7+A2veB5ITGOsxH+MvnRuJzWzyjIdCeIuzemtr3EZV76rzaHHSFeVCx2kUR+wwTBETAM9drA5aFNSY27RPb6SqQfpfI4nsnTcCOWyt63jZ0NbWylSqaSKrKQvmboiH2oqDI060OUPcpGKTUDH4guH5wWeiGeMEnBAveult0QlBuVtVR0Vp+ly9T11hxoACmhgjnmy+YN9CWZbND2mOraFdQXuzoaeLBvBgLJHwRb2XKBAsBRyA93fs7DkTdlXMNioibBVeQ7ffGBllTN2w9lTbMfxy2eTAj6CybYw/erAbwR1"
+}

@@ -33,7 +33,7 @@ from .response import Addon, PwfResponse, addons_from
 
 __all__ = ["PwfClient", "__version__"]
 
-__version__ = "1.8.0"
+__version__ = "1.9.0"
 
 _DEFAULT_BASE_URL = "https://pwfauth.com"
 # 1.4.0: the same license server under a second name, used only when pwfauth.com gives no
@@ -767,6 +767,9 @@ class PwfClient:
         origin = self._origin
         req = urllib.request.Request(origin + path, data=data, method=method)
         req.add_header("X-PWF-Nonce", nonce)
+        # 1.9.0: PWF-REPLY-V2, the reply's signature also covers the query string, the
+        # Authorization header and the app secret this request carries
+        req.add_header("X-PWF-Reply-Version", "2")
         for k, v in headers.items():
             req.add_header(k, v)
         # Set last and unconditionally: without it urllib's default identifies the
@@ -815,7 +818,8 @@ class PwfClient:
                 raise PwfHttpError(f"Could not reach the license server: {cause}") from cause
             break
 
-        verify_reply(nonce, method, path, data, status, body, signature)
+        verify_reply(nonce, method, path, data, status, body, signature,
+                     headers.get("Authorization", ""), headers.get("X-App-Secret", ""))
         self._answered = True
         self._origin = origin
         raw = body.decode("utf-8", errors="strict")

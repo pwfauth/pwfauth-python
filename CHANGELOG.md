@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.9.0
+
+- **Signed replies, version 2 (PWF-REPLY-V2).** Every request sends `X-PWF-Reply-Version: 2`, and a reply only counts
+  when its signature also covers the query string, the `Authorization` header and the app secret that request carried.
+  A proxy that put another license key in `Authorization`, sent a plain call such as `account_login()` to another app
+  with that app's secret, or added a query string got a reply that 1.8.0 accepted: 1.9.0 refuses it with
+  `PwfSecurityError`. A reply signed the old way (PWF-REPLY-V1) is refused too, so taking the version header away on
+  the way gets nothing past it
+- `verify_reply()` checks V2 unless you pass `version=1`; `reply_material()` builds the signed text of either version
+- Same signing key, same API otherwise: `pip install -U pwfauth`. pwfauth.com signs both versions, so 1.8.0 and older
+  keep working
+
 ## 1.8.0
 
 - **One machine id on every Windows PC.** The id is the MachineGuid read from the registry itself (`winreg`, its
