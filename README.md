@@ -3,9 +3,10 @@
 
 # pwfauth
 
-## Install 1.9.0
+## Install 1.9.1
 
-1.9.0 checks the second version of signed replies (PWF-REPLY-V2): the server's signature also
+1.9.1 refuses a reply larger than any reply the server sends, and a heartbeat failure it does not
+know no longer keeps the session alive. 1.9.0 checks the second version of signed replies (PWF-REPLY-V2): the server's signature also
 covers the query string, the `Authorization` header and the app secret of each request, so a proxy
 that changes one of them on the way gets a reply the SDK refuses. 1.8.0 reads the same machine id
 on every Windows PC, from 32-bit and 64-bit Python alike: the MachineGuid, straight from the
@@ -19,7 +20,7 @@ PWF Auth signs its replies with a new key. pwfauth 1.3.0 and newer pin it; **1.2
 the current server**, so update:
 
 ```sh
-python -m pip install --upgrade pwfauth==1.9.0
+python -m pip install --upgrade pwfauth==1.9.1
 ```
 
 1.4.0 works on networks that block the name pwfauth.com (Etisalat in the UAE): when it gets
@@ -248,7 +249,7 @@ under the old id still counts
 | --- | --- |
 | `base_url` | Fixed to `https://pwfauth.com`; other origins are rejected |
 | `heartbeat_seconds` | Interval between heartbeats; the server's by default |
-| `max_heartbeat_failures` | Beats in a row without an encrypted answer before `NETWORK_LOST`; 3 by default |
+| `max_heartbeat_failures` | Beats in a row without an encrypted success before `NETWORK_LOST`; 3 by default |
 | `max_rate_limited_beats` | Separate budget for HTTP 429; 10 by default |
 | `timeout` | Request timeout |
 | `hardware_id` | Use your own hardware ID |

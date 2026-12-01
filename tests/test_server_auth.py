@@ -41,7 +41,7 @@ class ServerAuthTests(unittest.TestCase):
         class Reply:
             status = 200
             headers = {}
-            def read(self): return CryptoEnvelope("a"*64).encrypt('{"success":true,"session_id":"fake"}').encode()
+            def read(self, amt=-1): return CryptoEnvelope("a"*64).encrypt('{"success":true,"session_id":"fake"}').encode()
             def __enter__(self): return self
             def __exit__(self, *args): pass
         with patch('urllib.request.OpenerDirector.open', return_value=Reply()):

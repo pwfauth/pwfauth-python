@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.9.1
+
+- A reply was read whole before its signature was checked, with no limit, so a reply forged on the way (it takes TLS
+  interception) could fill the memory first. Now a reply over 4 MB is refused with `PwfSecurityError` (24 MB for
+  `get_resource()`, whose file travels inside the reply), from its Content-Length before a byte is read or as soon as
+  more comes in, and the connection is closed. The same limits as the C++ client
+- Only a success keeps the heartbeat going. An encrypted failure with a code this client does not know (a code added
+  later, a server error) started every count over, so a server that never confirmed the session again left the app
+  running. It is now a beat without an answer: `max_heartbeat_failures` in a row end the session with
+  `NETWORK_LOST`, as in the clients the SDK generator makes. An encrypted `RATE_LIMITED` uses the
+  `max_rate_limited_beats` budget
+- Same signing key and API as 1.9.0: `pip install -U pwfauth`
+
 ## 1.9.0
 
 - **Signed replies, version 2 (PWF-REPLY-V2).** Every request sends `X-PWF-Reply-Version: 2`, and a reply only counts

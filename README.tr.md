@@ -3,15 +3,15 @@
 
 # pwfauth
 
-## 1.9.0 sürümünü kurun
+## 1.9.1 sürümünü kurun
 
-1.9.0, imzalı yanıtların ikinci sürümünü (PWF-REPLY-V2) doğrular: sunucunun imzası artık her isteğin sorgu dizesini (query string), `Authorization` başlığını ve uygulama gizli anahtarını da kapsar; bunlardan birini yolda değiştiren bir proxy, SDK'nın reddettiği bir yanıt alır. 1.8.0, her Windows bilgisayarda 32 bit ve 64 bit Python için aynı makine kimliğini okur: doğrudan kayıt defterinden MachineGuid. MachineGuid'i olmayan bir bilgisayar, bilgisayar adını göndermek yerine oturum açarken `PwfHardwareIdError` hatası verir. Eski bir sürümün gönderdiği kimliğe hâlâ bağlı olan bir anahtar, hesap veya deneme ilk oturum açışta yeni kimliğe taşınır. 1.7.0 Support ID'yi, 1.6.0 eklentileri ve korumalı dosyaları getirmişti. Ayrıntılar için [CHANGELOG.md](CHANGELOG.md) dosyasına bakın
+1.9.1, sunucunun gönderdiği her yanıttan büyük olan bir yanıtı reddeder ve tanımadığı bir heartbeat hatası artık oturumu açık tutmaz. 1.9.0, imzalı yanıtların ikinci sürümünü (PWF-REPLY-V2) doğrular: sunucunun imzası artık her isteğin sorgu dizesini (query string), `Authorization` başlığını ve uygulama gizli anahtarını da kapsar; bunlardan birini yolda değiştiren bir proxy, SDK'nın reddettiği bir yanıt alır. 1.8.0, her Windows bilgisayarda 32 bit ve 64 bit Python için aynı makine kimliğini okur: doğrudan kayıt defterinden MachineGuid. MachineGuid'i olmayan bir bilgisayar, bilgisayar adını göndermek yerine oturum açarken `PwfHardwareIdError` hatası verir. Eski bir sürümün gönderdiği kimliğe hâlâ bağlı olan bir anahtar, hesap veya deneme ilk oturum açışta yeni kimliğe taşınır. 1.7.0 Support ID'yi, 1.6.0 eklentileri ve korumalı dosyaları getirmişti. Ayrıntılar için [CHANGELOG.md](CHANGELOG.md) dosyasına bakın
 
 
 PWF Auth, yanıtlarını yeni bir anahtarla imzalıyor. pwfauth 1.3.0 ve sonraki sürümler bu anahtarı sabitler (pinning); **1.2.0 mevcut sunucuyla iletişim kuramaz**, bu yüzden güncelleyin:
 
 ```sh
-python -m pip install --upgrade pwfauth==1.9.0
+python -m pip install --upgrade pwfauth==1.9.1
 ```
 
 1.4.0, pwfauth.com adını engelleyen ağlarda da (BAE'deki Etisalat gibi) çalışır: hiç yanıt alamadığında aynı isteği `https://pwfauth.net` üzerinden aynı sunucuya gönderir. 1.3.1 ise herhangi bir yanıt gelmeden bağlantı koptuğunda (Windows hatası 10054) isteği bir kez daha gönderir. Ayrıntılar için [CHANGELOG.md](CHANGELOG.md) dosyasına bakın
@@ -195,7 +195,7 @@ Windows'ta kimlik, Windows'un şifreleme için sakladığı MachineGuid'dir ve k
 | --- | --- |
 | `base_url` | `https://pwfauth.com` olarak sabittir; başka adresler reddedilir |
 | `heartbeat_seconds` | Heartbeat'ler arasındaki süre; varsayılan olarak sunucunun belirlediği değer |
-| `max_heartbeat_failures` | `NETWORK_LOST` öncesinde şifreli yanıt alınamayan ardışık heartbeat sayısı; varsayılan 3 |
+| `max_heartbeat_failures` | `NETWORK_LOST` öncesinde şifreli ve başarılı yanıt alınamayan ardışık heartbeat sayısı; varsayılan 3 |
 | `max_rate_limited_beats` | HTTP 429 için ayrı sınır; varsayılan 10 |
 | `timeout` | İstek zaman aşımı |
 | `hardware_id` | Kendi donanım kimliğinizi kullanmanızı sağlar |

@@ -33,7 +33,7 @@ from .response import Addon, PwfResponse, addons_from
 
 __all__ = ["PwfClient", "__version__"]
 
-__version__ = "1.9.0"
+__version__ = "1.9.1"
 
 _DEFAULT_BASE_URL = "https://pwfauth.com"
 # 1.4.0: the same license server under a second name, used only when pwfauth.com gives no
@@ -51,6 +51,12 @@ _DEFAULT_HEARTBEAT_SECONDS = 30
 _DEFAULT_RESET_REASON = "Reset from app"
 _MAX_RESET_REASON = 255
 _TOO_MANY_REQUESTS = 429
+# 1.9.1: the most a reply may weigh. Every reply is a few KB; a protected file is base64 inside the sealed reply,
+# which is base64 again, so the 10 MB the server keeps at most comes to about 18 MB. The C++ client's limits
+_MAX_REPLY_BYTES = 4 * 1024 * 1024
+_RESOURCE_PATH = "/api/auth/resource.php"
+_MAX_RESOURCE_REPLY_BYTES = 24 * 1024 * 1024
+_TOO_LARGE_MESSAGE = "The license server's reply is too large, so it cannot be trusted"
 
 _NETWORK_LOST_MESSAGE = ("Cannot reach the license server. Please check your connection "
                          "and sign in again.")
@@ -91,10 +97,10 @@ class PwfClient:
         :param base_url:        Must be https://pwfauth.com; other origins are rejected.
         :param heartbeat_seconds: Seconds between heartbeats. ``None`` (the default)
             uses the interval the server sends at login.
-        :param max_heartbeat_failures: Beats in a row without an encrypted answer
-            (no reply, or only a plain refusal) before the session ends with
-            ``NETWORK_LOST`` -- or ``CLOCK_SKEW`` when the server blamed this
-            computer's clock. At least 1.
+        :param max_heartbeat_failures: Beats in a row without an encrypted success
+            (no reply, a plain refusal, a failure this client does not know) before the
+            session ends with ``NETWORK_LOST``, or ``CLOCK_SKEW`` when the server blamed
+            this computer's clock. At least 1
         :param max_rate_limited_beats: The separate budget for beats answered with
             HTTP 429. At least 1.
         :param auto_correct_clock: When the server refuses a request because this
@@ -280,11 +286,11 @@ class PwfClient:
 
         It keeps the session alive AND obeys the kill switch: a ban, pause, expiry,
         HWID reset, revoke or maintenance window calls ``on_session_ended`` on the
-        next beat. So does losing the server: only an encrypted reply counts as an
-        answer, and ``max_heartbeat_failures`` beats in a row without one -- no reply,
-        a forged plain "success", or a plain refusal -- end the session with
-        ``NETWORK_LOST``, or ``CLOCK_SKEW`` when the server kept rejecting this
-        computer's clock. Calling it twice is a no-op.
+        next beat. So does losing the server: only an encrypted success counts as an
+        answer, and ``max_heartbeat_failures`` beats in a row without one (no reply,
+        a forged plain "success", a plain refusal or a failure this client does not
+        know) end the session with ``NETWORK_LOST``, or ``CLOCK_SKEW`` when the server
+        kept rejecting this computer's clock. Calling it twice is a no-op
         """
         if not self._session_id:
             raise PwfError("Not signed in — call login() before start_heartbeat().")
@@ -318,14 +324,13 @@ class PwfClient:
         self._heartbeat_loop(stop)
 
     def _heartbeat_loop(self, stop: threading.Event) -> None:
-        # After signature verification, require an encrypted session reply.
-        # A signed plain refusal cannot confirm that the session is active. Every other outcome is an unanswered beat: no reply, a reply that
-        # fails verification, a forged plain "success" (PwfSecurityError), and plain
-        # refusals, which the server sends when it cannot verify the request at all.
-        # The commonest of those is its replay check rejecting a clock more than five
-        # minutes off; treating it as transient (as 1.0.x did) let an app whose clock
-        # was moved run forever, deaf to bans.
-        unanswered = 0       # beats in a row without an encrypted reply (not 429)
+        # Only an encrypted success confirms the session. Every other outcome is a beat without an answer: no
+        # reply, a reply that fails verification or is too large, a forged plain "success" (PwfSecurityError), a
+        # plain refusal (the server sends those when it cannot verify the request at all) and, since 1.9.1, an
+        # encrypted failure this client does not know. The commonest plain refusal is the replay check rejecting a
+        # clock more than five minutes off; treating it as transient (as 1.0.x did) let an app whose clock was
+        # moved run forever, deaf to bans
+        unanswered = 0       # beats in a row without an encrypted success (not 429)
         plain_refusals = 0   #   ...of which were plain refusals from the server
         clock_refusals = 0   #   ...of which blamed this computer's clock
         rate_limited = 0     # beats in a row answered with HTTP 429
@@ -377,18 +382,31 @@ class PwfClient:
                     return
                 continue
 
-            # Encrypted: the server is reachable and the clock is fine. Every count
-            # starts over — and neither kind of failure ever resets the other, so
-            # alternating them cannot keep the loop alive either.
-            unanswered = plain_refusals = clock_refusals = rate_limited = 0
+            # Encrypted: the server is reachable and the clock is fine
+            plain_refusals = clock_refusals = 0
             if beat.success:
+                # A success: every count starts over
+                unanswered = rate_limited = 0
                 if isinstance(beat.data.get("addons"), list):
                     self._take_addons(addons_from(beat.data.get("addons")))
                 continue
             if ends_session(beat.error_code):
                 self._end_session(beat.error_code, beat.message or "Your session has ended.", stop)
                 return
-            # An unknown encrypted failure: transient, keep beating.
+            # 1.9.1: a failure this client does not know (a code added later, a server error) is not an
+            # answer. Up to 1.9.0 it started every count over, so a server that never confirmed the session
+            # again left the app running for good. A rate limit keeps its own, larger budget, and neither
+            # count resets the other, so alternating them cannot keep the loop alive either
+            if beat.status_code == _TOO_MANY_REQUESTS or beat.error_code == PwfErrorCodes.RATE_LIMITED:
+                rate_limited += 1
+                if rate_limited >= self.max_rate_limited_beats:
+                    self._end_session(PwfErrorCodes.NETWORK_LOST, _NETWORK_LOST_MESSAGE, stop)
+                    return
+                continue
+            unanswered += 1
+            if unanswered >= self.max_heartbeat_failures:
+                self._end_unanswered(plain_refusals, clock_refusals, stop)
+                return
 
     def _end_unanswered(self, plain_refusals: int, clock_refusals: int, stop: threading.Event) -> None:
         # When every plain refusal in the streak blamed the clock, say so: signing in
@@ -778,6 +796,8 @@ class PwfClient:
             req.add_header("User-Agent", self.user_agent)
 
         opener = urllib.request.build_opener(_NoRedirect())
+        # 1.9.1: the most this reply may weigh (resource.php carries a whole file)
+        limit = _MAX_RESOURCE_REPLY_BYTES if path.partition("?")[0] == _RESOURCE_PATH else _MAX_REPLY_BYTES
         for attempt in (1, 2, 3):
             try:
                 resp = opener.open(req, timeout=self.timeout)
@@ -786,8 +806,11 @@ class PwfClient:
                 # eats 5xx bodies, which is why the server uses 4xx for API errors.
                 try:
                     status = e.code
-                    body = e.read()
+                    body = _read_capped(e, limit)
                     signature = e.headers.get("X-PWF-Signature")
+                except PwfSecurityError:
+                    e.close()
+                    raise
                 except Exception as cause:
                     raise PwfHttpError(f"Could not reach the license server: {cause}") from cause
                 break
@@ -801,8 +824,9 @@ class PwfClient:
                     continue
                 # 1.4.0: still no reply, so the same request goes to the backup name (same
                 # server, same signing key) when it certainly never reached a server, or timed
-                # out before this client ever got a reply.
-                if (attempt < 3 and origin != _BACKUP_BASE_URL
+                # out before this client ever got a reply. Only the production name has a second
+                # one (1.9.1): a test server never sends anything to pwfauth.net
+                if (attempt < 3 and self.base_url == _DEFAULT_BASE_URL and origin != _BACKUP_BASE_URL
                         and (_no_reply(cause) or _blocked(cause) or not self._answered)):
                     origin = _BACKUP_BASE_URL
                     req.full_url = origin + path
@@ -811,8 +835,10 @@ class PwfClient:
             try:
                 with resp:
                     status = resp.status
-                    body = resp.read()
+                    body = _read_capped(resp, limit)
                     signature = resp.headers.get("X-PWF-Signature")
+            except PwfSecurityError:
+                raise                       # too large: not a dropped reply
             except Exception as cause:
                 # the reply dropped while it was read: the server may have acted on it
                 raise PwfHttpError(f"Could not reach the license server: {cause}") from cause
@@ -859,6 +885,23 @@ class PwfClient:
 
 # How long to wait before the second try of a request that got no reply (seconds).
 RETRY_DELAY = 0.3
+
+
+def _read_capped(source, limit: int) -> bytes:
+    """The reply's bytes, refused with PwfSecurityError past ``limit``: from its Content-Length
+    before a byte is read, else as soon as more than ``limit`` bytes come in. The signature covers
+    the whole body, so it can only be checked once the body is in: without a limit a reply forged
+    on the way could fill the memory first"""
+    try:
+        declared = int(source.headers.get("Content-Length") or -1)
+    except ValueError:
+        declared = -1
+    if declared > limit:
+        raise PwfSecurityError(_TOO_LARGE_MESSAGE)
+    body = source.read(limit + 1)
+    if len(body) > limit:
+        raise PwfSecurityError(_TOO_LARGE_MESSAGE)
+    return body
 
 
 def _no_reply(cause: BaseException) -> bool:
