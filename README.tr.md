@@ -3,6 +3,20 @@
 
 # pwfauth
 
+## Müşteri parolasını sıfırlama (1.10.0)
+
+Kullanıcı adı ve müşteri portalında doğrulanmış e-posta ile kod isteyin. Tek kullanımlık kodu 15 dakika içinde yeni parolayla gönderin. İki adımlı doğrulama açıksa ikinci yöntem yerine üçüncü yöntemi kullanın. Altı haneyi metin olarak iletin. Ardından yeniden oturum açın.
+
+~~~sh
+python -m pip install https://github.com/pwfauth/pwfauth-python/releases/download/v1.10.0/pwfauth-1.10.0-py3-none-any.whl
+~~~
+
+~~~text
+forgot_password(username, email)
+reset_password(code, newPassword)
+reset_password_with_otp(code, newPassword, otp)
+~~~
+
 ## 1.9.1 sürümünü kurun
 
 1.9.1, sunucunun gönderdiği her yanıttan büyük olan bir yanıtı reddeder ve tanımadığı bir heartbeat hatası artık oturumu açık tutmaz. 1.9.0, imzalı yanıtların ikinci sürümünü (PWF-REPLY-V2) doğrular: sunucunun imzası artık her isteğin sorgu dizesini (query string), `Authorization` başlığını ve uygulama gizli anahtarını da kapsar; bunlardan birini yolda değiştiren bir proxy, SDK'nın reddettiği bir yanıt alır. 1.8.0, her Windows bilgisayarda 32 bit ve 64 bit Python için aynı makine kimliğini okur: doğrudan kayıt defterinden MachineGuid. MachineGuid'i olmayan bir bilgisayar, bilgisayar adını göndermek yerine oturum açarken `PwfHardwareIdError` hatası verir. Eski bir sürümün gönderdiği kimliğe hâlâ bağlı olan bir anahtar, hesap veya deneme ilk oturum açışta yeni kimliğe taşınır. 1.7.0 Support ID'yi, 1.6.0 eklentileri ve korumalı dosyaları getirmişti. Ayrıntılar için [CHANGELOG.md](CHANGELOG.md) dosyasına bakın

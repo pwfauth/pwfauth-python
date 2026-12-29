@@ -42,7 +42,7 @@ def _stream(total, sent):
 
 class TestVersion(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(__version__, "1.9.1")
+        self.assertEqual(__version__, "1.10.0")
 
 
 class TestReplyLimit(ServerCase):

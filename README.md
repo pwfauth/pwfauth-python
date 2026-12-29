@@ -3,6 +3,20 @@
 
 # pwfauth
 
+## Customer password recovery (1.10.0)
+
+Request a code with the username and the email verified in the customer portal. Show the same message for every accepted request. In a separate step, submit the single-use code within 15 minutes and a new password (10 to 72 bytes). Use the third method instead of the second when two-factor authentication is enabled. Pass the six digits as a string. After success, sign in again. Never log passwords or codes.
+
+~~~sh
+python -m pip install https://github.com/pwfauth/pwfauth-python/releases/download/v1.10.0/pwfauth-1.10.0-py3-none-any.whl
+~~~
+
+~~~text
+forgot_password(username, email)
+reset_password(code, newPassword)
+reset_password_with_otp(code, newPassword, otp)
+~~~
+
 ## Install 1.9.1
 
 1.9.1 refuses a reply larger than any reply the server sends, and a heartbeat failure it does not

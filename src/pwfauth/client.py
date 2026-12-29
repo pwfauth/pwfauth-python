@@ -33,7 +33,7 @@ from .response import Addon, PwfResponse, addons_from
 
 __all__ = ["PwfClient", "__version__"]
 
-__version__ = "1.9.1"
+__version__ = "1.10.0"
 
 _DEFAULT_BASE_URL = "https://pwfauth.com"
 # 1.4.0: the same license server under a second name, used only when pwfauth.com gives no
@@ -685,6 +685,24 @@ class PwfClient:
                 key = res.license.license_key
             self._open_session(res.data.get("session_id"), key, res)
         return res
+
+    def forgot_password(self, username: str, email: str) -> PwfResponse:
+        """Send a 15-minute code to the verified customer email. Success does not confirm delivery."""
+        if not all((username, email)):
+            raise TypeError("Missing password recovery fields.")
+        return self.post_plain("/api/auth/forgot-password.php", {"username": username, "email": email})
+
+    def reset_password(self, code: str, new_password: str) -> PwfResponse:
+        """Reset a customer password with the emailed code. Sign in again afterwards."""
+        if not all((code, new_password)):
+            raise TypeError("Missing password recovery fields.")
+        return self.post_plain("/api/auth/reset-password.php", {"code": code, "new_password": new_password})
+
+    def reset_password_with_otp(self, code: str, new_password: str, otp: str) -> PwfResponse:
+        """Also supply the six-digit authenticator code as text when two-step verification is on."""
+        if not all((code, new_password, otp)):
+            raise TypeError("Missing password recovery fields.")
+        return self.post_plain("/api/auth/reset-password.php", {"code": code, "new_password": new_password, "otp": otp})
 
     def change_account_password(self, username: str, current_password: str | None = None,
                                 new_password: str | None = None, *,

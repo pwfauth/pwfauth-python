@@ -237,6 +237,16 @@ class TestFixedCalls(Base):
         self.assertEqual(seen["body"]["channel"], "beta")
         self.assertNotIn("version", seen["body"])
 
+    def test_customer_recovery(self):
+        seen = self.capture("/api/auth/forgot-password.php", envelope=False)
+        self.client().forgot_password("alex", "alex@example.org")
+        self.assertEqual(seen["body"], {"username": "alex", "email": "alex@example.org"})
+        seen = self.capture("/api/auth/reset-password.php", envelope=False)
+        self.client().reset_password("abc", "new password")
+        self.assertEqual(seen["body"], {"code": "abc", "new_password": "new password"})
+        self.client().reset_password_with_otp("abc", "new password", "012345")
+        self.assertEqual(seen["body"]["otp"], "012345")
+
     def test_change_password_sends_current_password(self):
         seen = self.capture("/api/auth/change-password.php", envelope=False)
         self.client().change_account_password("bob", "old-1", "new-2")
@@ -400,7 +410,7 @@ class TestSessionDetails(Base):
             seen.update(ua=h.headers.get("User-Agent", "")), h._reply({"success": True})))
         self.client().get_app_info()
         self.assertEqual(seen["ua"], f"pwfauth-python/{__version__} (+https://pwfauth.com)")
-        self.assertEqual(__version__, "1.9.1")
+        self.assertEqual(__version__, "1.10.0")
 
     def test_options_are_validated(self):
         with self.assertRaises(PwfSecurityError):

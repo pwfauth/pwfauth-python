@@ -3,6 +3,20 @@
 
 # pwfauth
 
+## 重置客户密码 (1.10.0)
+
+使用用户名和在客户门户验证过的邮箱申请验证码。在 15 分钟内提交一次性验证码和新密码。启用双重验证时，请使用第三个方法代替第二个方法，并以字符串形式传入六位动态口令。成功后请重新登录。
+
+~~~sh
+python -m pip install https://github.com/pwfauth/pwfauth-python/releases/download/v1.10.0/pwfauth-1.10.0-py3-none-any.whl
+~~~
+
+~~~text
+forgot_password(username, email)
+reset_password(code, newPassword)
+reset_password_with_otp(code, newPassword, otp)
+~~~
+
 ## 安装 1.9.1
 
 1.9.1 会拒绝比服务器发出的任何回复都大的回复，心跳遇到不认识的失败时也不再让会话保持有效。1.9.0 校验第二版签名回复（PWF-REPLY-V2）：服务器的签名现在还覆盖每个请求的查询字符串、`Authorization` 请求头和应用密钥，代理在途中改动其中任何一项，得到的回复都会被 SDK 拒绝。1.8.0 在每台 Windows 电脑上读取相同的机器 ID，32 位和 64 位 Python 都一样：直接从注册表读取 MachineGuid。没有 MachineGuid 的电脑在登录时会抛出 `PwfHardwareIdError`，而不是发送计算机名；仍绑定在旧版本所发送 ID 上的密钥、账户或试用，会在第一次登录时迁移到新 ID。1.7.0 新增了 Support ID，1.6.0 新增了附加内容和受保护的文件。详见 [CHANGELOG.md](CHANGELOG.md)

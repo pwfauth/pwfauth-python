@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.0
+
+- Added customer password recovery by verified email, including a separate method for accounts with an authenticator.
+
 ## 1.9.1
 
 - A reply was read whole before its signature was checked, with no limit, so a reply forged on the way (it takes TLS
